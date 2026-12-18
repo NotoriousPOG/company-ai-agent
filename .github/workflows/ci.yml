@@ -1,0 +1,79 @@
+name: CI Quality, Red-Team & Eval Gates
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "specialists/**"
+      - "mcp-servers/**"
+      - "evals/**"
+      - "frontend/**"
+      - "infra/**"
+      - "docker-compose.yml"
+  push:
+    branches: [main, master]
+
+jobs:
+  backend-tests-evals-redteam:
+    name: Backend Unit, Red-Team & Golden Evals
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: uv sync --extra dev
+      - name: Lint with Ruff
+        run: uv run ruff check app tests worker.py
+      - name: Security audit full Python dependency tree
+        run: |
+          uv export --no-hashes --no-emit-project --quiet > /tmp/req_backend.txt
+          uvx pip-audit -r /tmp/req_backend.txt --disable-pip --no-deps
+      - name: Run unit, red-team, and golden eval regression gate
+        env:
+          USE_MOCK_LLM: "true"
+          AUTH_MODE: "dev"
+        run: uv run pytest -v
+
+  strands-specialist-tests:
+    name: Strands Ops Specialist A2A & Hook Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: specialists/ops-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install specialist dependencies
+        run: uv sync --extra dev
+      - name: Run specialist tests
+        env:
+          USE_MOCK_LLM: "true"
+        run: uv run pytest -v
+
+  frontend-typecheck-build:
+    name: Frontend Typecheck & Next.js Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level=moderate
+      - run: pnpm typecheck
+      - run: pnpm build

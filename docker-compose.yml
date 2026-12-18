@@ -1,0 +1,281 @@
+name: ${PROJECT_NAME:-company-agent}
+
+x-restart-policy: &restart-policy
+  restart: unless-stopped
+
+services:
+  caddy:
+    <<: *restart-policy
+    image: caddy:2-alpine
+    container_name: ${PROJECT_NAME:-company-agent}-caddy
+    ports:
+      - "${CADDY_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    networks:
+      - app-net
+
+  postgres:
+    <<: *restart-policy
+    image: pgvector/pgvector:pg16
+    container_name: ${PROJECT_NAME:-company-agent}-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-company_agent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-production}
+      POSTGRES_DB: ${POSTGRES_DB:-company_agent}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-company_agent} -d ${POSTGRES_DB:-company_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+
+  redis:
+    <<: *restart-policy
+    image: redis:7-alpine
+    container_name: ${PROJECT_NAME:-company-agent}-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - app-net
+
+  litellm:
+    <<: *restart-policy
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: ${PROJECT_NAME:-company-agent}-litellm
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    volumes:
+      - ./infra/litellm/config.yaml:/app/config.yaml:ro
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-litellm-local-master-key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LANGFUSE_HOST: http://langfuse:3000
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+    ports:
+      - "${LITELLM_PORT:-4000}:4000"
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - app-net
+
+  langfuse:
+    <<: *restart-policy
+    image: langfuse/langfuse:2
+    container_name: ${PROJECT_NAME:-company-agent}-langfuse
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-company_agent}:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:${LANGFUSE_PORT:-3001}
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-langfuse-nextauth-secret-replace-in-prod}
+      SALT: ${LANGFUSE_SALT:-langfuse-salt-replace-in-prod}
+      TELEMETRY_ENABLED: "false"
+    ports:
+      - "${LANGFUSE_PORT:-3001}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app-net
+
+  mcp-company-tools:
+    <<: *restart-policy
+    build:
+      context: ./mcp-servers/company-tools
+    container_name: ${PROJECT_NAME:-company-agent}-mcp-tools
+    environment:
+      PORT: "8100"
+      A2A_SHARED_SECRET: ${A2A_SHARED_SECRET:-local-a2a-hmac-secret-replace-in-prod}
+    ports:
+      - "${MCP_TOOLS_PORT:-8100}:8100"
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8100/health')\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - app-net
+
+  ops-agent:
+    <<: *restart-policy
+    build:
+      context: ./specialists/ops-agent
+    container_name: ${PROJECT_NAME:-company-agent}-ops-agent
+    environment:
+      PORT: "8201"
+      LITELLM_BASE_URL: http://litellm:4000/v1
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-sk-litellm-local-master-key}
+      MODEL_BIG: ${MODEL_BIG:-company-big}
+      USE_MOCK_LLM: ${USE_MOCK_LLM:-false}
+      MCP_COMPANY_TOOLS_URL: http://mcp-company-tools:8100/mcp
+      A2A_SHARED_SECRET: ${A2A_SHARED_SECRET:-local-a2a-hmac-secret-replace-in-prod}
+      SESSION_STORAGE_DIR: /data/sessions
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://langfuse:3000/api/public/otel
+    volumes:
+      - ops_sessions:/data/sessions
+    ports:
+      - "${OPS_SPECIALIST_PORT:-8201}:8201"
+    depends_on:
+      mcp-company-tools:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8201/health')\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - app-net
+
+  research-agent:
+    <<: *restart-policy
+    build:
+      context: ./specialists/research-agent
+    container_name: ${PROJECT_NAME:-company-agent}-research-agent
+    environment:
+      PORT: "8202"
+      LITELLM_BASE_URL: http://litellm:4000/v1
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-sk-litellm-local-master-key}
+      MODEL_BIG: ${MODEL_BIG:-company-big}
+      USE_MOCK_LLM: ${USE_MOCK_LLM:-false}
+      MCP_COMPANY_TOOLS_URL: http://mcp-company-tools:8100/mcp
+      A2A_SHARED_SECRET: ${A2A_SHARED_SECRET:-local-a2a-hmac-secret-replace-in-prod}
+      SESSION_STORAGE_DIR: /data/sessions
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://langfuse:3000/api/public/otel
+    volumes:
+      - research_sessions:/data/sessions
+    ports:
+      - "${RESEARCH_SPECIALIST_PORT:-8202}:8202"
+    depends_on:
+      mcp-company-tools:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8202/health')\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - app-net
+
+  backend:
+    <<: *restart-policy
+    build:
+      context: ./backend
+    container_name: ${PROJECT_NAME:-company-agent}-backend
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-company_agent}:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/${POSTGRES_DB:-company_agent}
+      CHECKPOINT_DATABASE_URL: postgresql://${POSTGRES_USER:-company_agent}:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/${POSTGRES_DB:-company_agent}
+      REDIS_URL: redis://redis:6379/0
+      AUTH_MODE: ${AUTH_MODE:-dev}
+      JWT_DEV_SECRET: ${JWT_DEV_SECRET:-local-dev-secret-replace-in-prod-32-chars}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-company-agent}
+      OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
+      LITELLM_BASE_URL: http://litellm:4000/v1
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-sk-litellm-local-master-key}
+      MODEL_SMALL: ${MODEL_SMALL:-company-small}
+      MODEL_BIG: ${MODEL_BIG:-company-big}
+      MODEL_EMBEDDING: ${MODEL_EMBEDDING:-company-embed}
+      USE_MOCK_LLM: ${USE_MOCK_LLM:-false}
+      MCP_COMPANY_TOOLS_URL: http://mcp-company-tools:8100/mcp
+      OPS_SPECIALIST_URL: http://ops-agent:8201
+      RESEARCH_SPECIALIST_URL: http://research-agent:8202
+      A2A_SHARED_SECRET: ${A2A_SHARED_SECRET:-local-a2a-hmac-secret-replace-in-prod}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://langfuse:3000/api/public/otel
+      LANGFUSE_HOST: http://langfuse:3000
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      ENABLE_PRESIDIO: ${ENABLE_PRESIDIO:-true}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mcp-company-tools:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks:
+      - app-net
+
+  worker:
+    <<: *restart-policy
+    build:
+      context: ./backend
+    container_name: ${PROJECT_NAME:-company-agent}-worker
+    command: ["uv", "run", "arq", "worker.WorkerSettings"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-company_agent}:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/${POSTGRES_DB:-company_agent}
+      REDIS_URL: redis://redis:6379/0
+      LITELLM_BASE_URL: http://litellm:4000/v1
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-sk-litellm-local-master-key}
+      MODEL_EMBEDDING: ${MODEL_EMBEDDING:-company-embed}
+      USE_MOCK_LLM: ${USE_MOCK_LLM:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-net
+
+  frontend:
+    <<: *restart-policy
+    build:
+      context: ./frontend
+    container_name: ${PROJECT_NAME:-company-agent}-frontend
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_PUBLIC_LANGFUSE_URL: ${NEXT_PUBLIC_LANGFUSE_URL:-http://localhost:3001}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - app-net
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+  ops_sessions:
+  research_sessions:
+
+networks:
+  app-net:
+    driver: bridge

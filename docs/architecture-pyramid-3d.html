@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Company AI Agent · Interactive 3D Architecture Pyramid</title>
+<meta name="description" content="Interactive 3D view of the Company AI Agent reference architecture: six tiers plus Identity and RBAC and OTEL to Langfuse pillars. Drag to orbit, scroll to zoom, explode the layers, and trace request flows.">
+<style>
+:root{
+  --bg:#060a14;--bg2:#0c1324;--panel:#0d1528;--line:#1e293b;--line2:#273449;
+  --text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--accent:#818cf8;
+  --font:Inter,-apple-system,"Segoe UI",Roboto,"Noto Sans",Helvetica,Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(1200px 700px at 40% 30%,#121a33 0%,var(--bg) 70%);color:var(--text);font-family:var(--font)}
+body{display:flex;flex-direction:column;min-height:100vh}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:16px clamp(14px,3vw,28px);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+.eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.28em;color:var(--dim)}
+h1{margin:0;font-size:clamp(18px,2.2vw,22px);font-weight:800;letter-spacing:-.01em}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;padding:4px;background:#0a1120;border:1px solid var(--line);border-radius:12px}
+.tab{appearance:none;border:0;background:transparent;color:var(--muted);font:600 13px var(--font);padding:8px 12px;border-radius:9px;cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--text);background:#121c33}
+.tab[aria-selected="true"]{color:#0b1120;background:linear-gradient(180deg,#c7d2fe,#a5b4fc)}
+.tab:focus-visible,button:focus-visible,input:focus-visible,.step:focus-visible,canvas:focus-visible{outline:2px solid #a5b4fc;outline-offset:2px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);min-height:0}
+.stage{position:relative;min-height:520px}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas.dragging{cursor:grabbing}
+canvas.hovering{cursor:pointer}
+.controls{position:absolute;left:clamp(10px,2vw,20px);bottom:clamp(10px,2vw,20px);display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 14px;background:rgba(10,17,32,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line2);border-radius:12px;font-size:12.5px;color:var(--muted);max-width:calc(100% - 20px)}
+.controls label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.controls input[type=range]{width:130px;accent-color:#a5b4fc}
+.controls input[type=checkbox]{accent-color:#a5b4fc;width:15px;height:15px}
+.btn{appearance:none;border:1px solid var(--line2);background:#121c33;color:var(--text);font:600 12px var(--font);padding:6px 10px;border-radius:8px;cursor:pointer}
+.btn:hover{background:#1a2644}
+.hint{position:absolute;top:14px;left:clamp(10px,2vw,20px);font-size:12px;color:var(--dim);pointer-events:none}
+aside{border-left:1px solid var(--line);background:linear-gradient(180deg,rgba(13,21,40,.85),rgba(8,13,26,.85));overflow:auto;padding:18px 18px 28px;display:flex;flex-direction:column;gap:18px}
+.card{border:1px solid var(--line2);border-radius:14px;background:rgba(12,19,36,.9);padding:16px}
+.card h2{margin:0 0 4px;font-size:16px;font-weight:800;line-height:1.3}
+.tagline{display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:800;letter-spacing:.16em;margin-bottom:8px}
+.swatch{width:10px;height:10px;border-radius:3px;flex:none}
+.card p{margin:6px 0 10px;color:var(--muted);font-size:13px;line-height:1.55}
+.card ul{margin:0;padding-left:18px;font-size:12.8px;line-height:1.55;color:#cbd5e1}
+.card li{margin:3px 0}
+.files{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.files code{font:500 11px var(--mono);color:#c7d2fe;background:#121c33;border:1px solid var(--line2);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+code{font-family:var(--mono);font-size:.92em;color:#c7d2fe}
+.section-title{font-size:10.5px;font-weight:800;letter-spacing:.2em;color:var(--dim);margin:0 0 10px}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;counter-reset:s}
+.step{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;padding:8px 10px;border-radius:10px;border:1px solid transparent;cursor:pointer;font-size:12.8px;line-height:1.45;color:#cbd5e1}
+.step:hover{background:#111a30}
+.step .n{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font:800 11px var(--font);color:#0b1120}
+.step.active{border-color:var(--line2);background:#121c33;color:#fff}
+.step small{display:block;color:var(--dim);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:12px;color:var(--muted)}
+.legend button{display:flex;align-items:center;gap:8px;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:3px 2px;cursor:pointer;border-radius:6px}
+.legend button:hover{color:var(--text)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:960px){
+  main{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:420px}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  .tabs{margin-left:0}
+}
+@media (max-width:520px){
+  .controls input[type=range]{width:100px}
+  .hint{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="eyebrow">3D ARCHITECTURE PYRAMID</span>
+    <h1>Company AI Agent</h1>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Request flow mode" id="tabs"></div>
+</header>
+<main>
+  <section class="stage" aria-label="Interactive 3D pyramid">
+    <canvas id="scene" tabindex="0" role="img" aria-label="3D pyramid of six architecture tiers with two cross-cutting pillars. Use arrow keys to orbit, plus and minus to zoom, and the layer list in the side panel to inspect each layer."></canvas>
+    <div class="hint">Drag to orbit · scroll or pinch to zoom · click a layer to inspect</div>
+    <div class="controls">
+      <label for="explode">Explode layers <input type="range" id="explode" min="0" max="100" value="30"></label>
+      <label><input type="checkbox" id="spin"> Auto-rotate</label>
+      <button class="btn" id="reset" type="button">Reset view</button>
+    </div>
+  </section>
+  <aside>
+    <div class="card" id="inspector" aria-live="polite"></div>
+    <div>
+      <p class="section-title" id="flowTitle">FLOW</p>
+      <ol class="steps" id="steps"></ol>
+    </div>
+    <div>
+      <p class="section-title">LAYERS</p>
+      <div class="legend" id="legend"></div>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+(() => {
+// ---------------------------------------------------------------- data
+const NODES = {
+  t1:{kind:"tier",i:0,color:"#38bdf8",short:"T1 · Next.js + Caddy",tag:"TIER 1 · EXPERIENCE",
+    title:"Next.js Chat + Admin UI & Caddy",
+    desc:"The employee-facing chat and the governance console, fronted by an auto-HTTPS reverse proxy that streams Server-Sent Events without buffering.",
+    points:["Caddy proxies <code>/api/*</code> to FastAPI with <code>flush_interval -1</code> so SSE tokens arrive in real time.",
+      "Chat UI streams <code>/api/chat/stream</code>, shows LangGraph node pills, authorized citations, <code>interrupt()</code> pauses, and Langfuse trace links.",
+      "Admin console: pending write approvals, ACL-scoped ingestion, audit logs, core vs. specialist cost, and live A2A specialist status.",
+      "Dev persona switcher (<code>employee</code>, <code>support</code>, <code>ops</code>, <code>hr</code>, <code>approver</code>) for local RBAC testing."],
+    files:["infra/caddy/Caddyfile","frontend/src/app/page.tsx","frontend/src/app/admin/page.tsx","frontend/src/lib/api.ts"]},
+  t2:{kind:"tier",i:1,color:"#818cf8",short:"T2 · FastAPI Gateway",tag:"TIER 2 · GATEWAY",
+    title:"FastAPI Gateway · OIDC/JWT Auth · Guardrails",
+    desc:"The single authenticated front door: identity, rate limits and token budgets, prompt-injection blocking, and PII masking before any model runs.",
+    points:["No anonymous path: every <code>/api/*</code> route depends on <code>get_current_user</code> (RS256/ES256 via JWKS in <code>oidc</code> mode).",
+      "Injection guardrails block jailbreaks, prompt extraction, role spoofing, and approval-bypass instructions.",
+      "Presidio PII masking (regex fallback) on ingress and egress; leaked keys and JWTs are scrubbed.",
+      "Per-user rate limits, daily token budgets, and a Redis cache keyed by <code>(sorted_roles, query)</code>."],
+    files:["backend/app/auth.py","backend/app/guardrails/injection.py","backend/app/guardrails/pii.py","backend/app/store.py","backend/app/main.py"]},
+  t3:{kind:"tier",i:2,color:"#a78bfa",short:"T3 · LangGraph",tag:"TIER 3 · ORCHESTRATION",
+    title:"LangGraph Core Workflow",
+    desc:"Owns deterministic control flow: explicit branching, durable Postgres checkpointing, and long-lived human-approval pauses.",
+    points:["State graph: <code>triage</code> → <code>retrieve</code> / <code>read_tool</code> / <code>approval</code> / <code>delegate</code> / <code>escalate</code> / <code>reject_off_topic</code> → <code>respond</code>.",
+      "<code>AsyncPostgresSaver</code> snapshots state after every node, keyed by <code>thread_id</code>.",
+      "Write tools halt with <code>interrupt()</code>; a separate approver resumes via <code>Command(resume=...)</code>, even after a restart."],
+    files:["backend/app/agent/graph.py","backend/app/agent/state.py","backend/app/agent/nodes.py"]},
+  t4:{kind:"tier",i:3,color:"#f472b6",short:"T4 · Pydantic AI + RAG",tag:"TIER 4 · REASONING",
+    title:"Pydantic AI Typed Agents + Hybrid RAG",
+    desc:"Every typed LLM call inside graph nodes, identity via dependency injection (AgentDeps), validated structured outputs, and role-filtered hybrid retrieval.",
+    points:["<code>triage_agent</code> on <code>MODEL_SMALL</code>; <code>answer_agent</code> on <code>MODEL_BIG</code> for cited answers or abstention.",
+      "<code>TOOL_REGISTRY</code> classifies tools as read or write with allowed roles; <code>build_mcp_toolset(deps)</code> uses native MCP toolsets.",
+      "Hybrid RAG: pgvector cosine + Postgres FTS (<code>ts_rank_cd</code>) fused with RRF, top-5 chunks.",
+      "ACL filtering runs in SQL before scoring or prompting."],
+    files:["backend/app/agent/agents.py","backend/app/agent/tools.py","backend/app/rag/retriever.py","backend/app/rag/chunking.py"]},
+  t5:{kind:"tier",i:4,color:"#fb923c",short:"T5 · Strands over A2A",tag:"TIER 5 · SPECIALISTS",
+    title:"Strands Autonomous Specialists over A2A",
+    desc:"Open-ended, multi-step work such as root-cause ops investigations and multi-source research, run as independent A2A services.",
+    points:["<code>ops-agent</code> and <code>research-agent</code> built with <code>strands.Agent</code> + <code>LiteLLMModel</code>, with persistent sessions (<code>FileSessionManager</code>).",
+      "A2A discovery at <code>/.well-known/agent-card.json</code>, delegation at <code>/a2a/delegate</code>.",
+      "<code>WriteToolApprovalHook</code> on <code>BeforeToolCallEvent</code> enforces RBAC and interrupts mutating tools.",
+      "Specialist interrupts are mirrored into the core <code>interrupt()</code> queue and resumed over A2A."],
+    files:["specialists/ops-agent/app/agent.py","specialists/ops-agent/app/hooks.py","specialists/research-agent/app/agent.py","backend/app/agent/a2a_client.py"]},
+  t6:{kind:"tier",i:5,color:"#34d399",short:"Base · Shared Infra",tag:"BASE · FOUNDATION",
+    title:"Shared Infrastructure Foundation",
+    desc:"The shared runtime bedrock that keeps all three frameworks decoupled from model vendors, tool implementations, and container memory.",
+    points:["<b>LiteLLM Gateway</b>: <code>company-small</code>, <code>company-big</code>, <code>company-embed</code> with retries, fallbacks, budgets.",
+      "<b>Shared MCP Tools</b>: <code>company-tools</code> read tools and idempotent write tools, shared by Pydantic AI and Strands.",
+      "<b>Postgres + pgvector</b>: app tables, HNSW embeddings, FTS indexes, checkpoints, approvals, audit logs.",
+      "<b>Redis + arq</b>: rate limits, budgets, role-scoped cache, async ingestion jobs.",
+      "<b>Langfuse</b>: self-hosted traces, cost, and scores."],
+    files:["infra/litellm/config.yaml","mcp-servers/company-tools/app/server.py","infra/postgres/init.sql","backend/worker.py","docker-compose.yml"]},
+  id:{kind:"pillar",side:-1,color:"#fbbf24",short:"Identity & RBAC",tag:"LEFT PILLAR · CROSS-CUTTING",
+    title:"Identity & RBAC",
+    desc:"Every hop, no god-mode. Every layer acts strictly with the authenticated caller's permissions.",
+    points:["Edge: OIDC/dev JWT → <code>UserIdentity(user_id, email, roles, tenant_id)</code>.",
+      "Core graph: identity rides in typed <code>AgentDeps</code> into every node and system prompt.",
+      "Knowledge base: <code>WHERE allowed_roles &amp;&amp; :user_roles</code> before scoring.",
+      "Tools: read/write classification, role checks, separate approver, idempotency keys.",
+      "A2A: HMAC-SHA256 signed identity (<code>sign_a2a_identity</code>); specialists re-enforce RBAC."],
+    files:["backend/app/auth.py","backend/app/agent/tools.py","backend/app/store.py"]},
+  ot:{kind:"pillar",side:1,color:"#22d3ee",short:"OTEL → Langfuse",tag:"RIGHT PILLAR · CROSS-CUTTING",
+    title:"OTEL → Langfuse",
+    desc:"One trace, end to end, with cost and evals. A single user request produces a single trace across all three frameworks.",
+    points:["OpenTelemetry spans export over OTLP HTTP to self-hosted Langfuse.",
+      "W3C <code>traceparent</code> is injected into MCP and A2A calls so specialist spans nest under the same trace.",
+      "Cost per actor (<code>core</code>, <code>ops-agent</code>, <code>research-agent</code>) at <code>/api/admin/costs</code>.",
+      "UI feedback becomes Langfuse scores; golden evals and red-team tests run in CI."],
+    files:["backend/app/tracing.py","evals/golden.jsonl","backend/tests/test_evals.py",".github/workflows/ci.yml"]}
+};
+const ORDER = ["t1","t2","t3","t4","t5","t6","id","ot"];
+
+const FLOWS = {
+  full:{label:"Full Stack",title:"FULL STACK REQUEST",pillars:["id","ot"],steps:[
+    ["t1","Employee sends a chat turn; Caddy streams SSE back without buffering."],
+    ["t2","FastAPI validates the JWT, applies rate limits, injection guardrails, and PII masking."],
+    ["t3","LangGraph <code>triage</code> routes the request through the state graph."],
+    ["t4","Pydantic AI typed agents classify, retrieve, and synthesize with <code>AgentDeps</code>."],
+    ["t5","Open-ended work is delegated to a Strands specialist over A2A."],
+    ["t6","LiteLLM, shared MCP tools, Postgres + pgvector, and Redis serve every tier."],
+    ["t1","The answer streams back with citations and a Langfuse trace link."]]},
+  rag:{label:"Policy RAG",title:"POLICY RAG (ROLE-FILTERED)",pillars:["id","ot"],steps:[
+    ["t1","An employee asks a policy question in the chat UI."],
+    ["t2","Identity is verified; the cache key is scoped to <code>(sorted_roles, query)</code>."],
+    ["t3","<code>triage</code> → <code>retrieve</code> node."],
+    ["t4","Hybrid retrieval: pgvector + FTS fused with RRF, top-5 chunks."],
+    ["t6","Postgres filters <code>allowed_roles</code> in SQL before scoring; LiteLLM embeds and answers."],
+    ["t4","<code>answer_agent</code> returns a cited answer, or abstains on weak evidence."],
+    ["t3","<code>respond</code>, or <code>escalate</code> when retrieval is weak or ACL-empty."],
+    ["t1","Authorized citations render in the chat."]]},
+  write:{label:"Write Approval",title:"WRITE APPROVAL (INTERRUPT)",pillars:["id","ot"],steps:[
+    ["t1","A support user asks for a refund."],
+    ["t2","JWT roles are checked; approval-bypass instructions are blocked."],
+    ["t4","<code>triage_agent</code> proposes <code>issue_refund</code>; <code>TOOL_REGISTRY</code> marks it as a write tool."],
+    ["t3","<code>approval</code> node writes an idempotent approval row and calls <code>interrupt()</code>."],
+    ["t6","State is checkpointed in Postgres; the thread can wait for hours."],
+    ["t1","A separate approver decides in the Admin console (<code>POST /api/approvals/{id}/decision</code>)."],
+    ["t3","The graph resumes from its checkpoint with <code>Command(resume=...)</code>."],
+    ["t6","The MCP write tool runs with an idempotency key; the audit log records it."]]},
+  a2a:{label:"Strands A2A",title:"STRANDS A2A DELEGATION",pillars:["id","ot"],steps:[
+    ["t1","An ops user asks why server #812 keeps OOMing."],
+    ["t2","Identity is validated and carried into <code>AgentDeps</code>."],
+    ["t3","The <code>delegate</code> node signs identity with HMAC and injects <code>traceparent</code>."],
+    ["t5","<code>ops-agent</code> verifies the signature and investigates in its own session."],
+    ["t6","MCP read tools (<code>get_server_metrics</code>, <code>search_server_logs</code>) via LiteLLM."],
+    ["t5","<code>BeforeToolCallEvent</code> interrupts <code>restart_service</code> for approval."],
+    ["t3","The core graph mirrors the pause into its own <code>interrupt()</code> queue."],
+    ["t1","The approver decides in the Admin console; the specialist resumes over A2A."]]}
+};
+
+// ---------------------------------------------------------------- state
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+const DEFAULT = {yaw:Math.PI/4, pitch:0.56, zoom:1};
+const cam = {...DEFAULT};
+let explode = 0.3, autoSpin = false, flowKey = "full", selected = "t1", hovered = null;
+let stepIdx = 0, stepT = 0, W = 0, H = 0, DPR = 1, last = performance.now();
+let explodeShown = explode;
+const HALF = [60,80,100,120,140,160], T = 30, PILLAR_A = 192, PILLAR_S = 10;
+
+const hex = c => [1,3,5].map(k => parseInt(c.slice(k,k+2),16));
+const rgba = (c,a,s=1) => { const [r,g,b] = hex(c); return `rgba(${Math.min(255,r*s)|0},${Math.min(255,g*s)|0},${Math.min(255,b*s)|0},${a})`; };
+
+function fitScale(){ return Math.min(W/800, H/(700 + explodeShown*420)); }
+function gap(){ return 8 + explodeShown*90; }
+function yBottom(i){ return (5-i)*(T+gap()); }
+function stackTop(){ return yBottom(0)+T; }
+
+// ---------------------------------------------------------------- projection
+function project(x,y,z){
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const ty = stackTop()/2;
+  const yy = y - ty;
+  const xr = x*cy - z*sy, zr = x*sy + z*cy;
+  const up = yy*cp - zr*sp, depth = zr*cp + yy*sp;
+  const D = 2600, base = fitScale() * cam.zoom;
+  const s = D/(D-depth) * base;
+  return {x: W/2 - Math.min(70, W*0.07) + xr*s, y: H*0.5 - up*s, d: depth};
+}
+function rotN(n){
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const xr = n[0]*cy - n[2]*sy, zr = n[0]*sy + n[2]*cy;
+  return [xr, n[1]*cp - zr*sp, zr*cp + n[1]*sp];
+}
+
+// box faces: returns [{pts,n,center,key}]
+function boxFaces(x0,x1,y0,y1,z0,z1){
+  const v = (x,y,z) => [x,y,z];
+  return [
+    {n:[0,1,0], w:[v(x0,y1,z0),v(x1,y1,z0),v(x1,y1,z1),v(x0,y1,z1)], top:true},
+    {n:[0,-1,0],w:[v(x0,y0,z0),v(x1,y0,z0),v(x1,y0,z1),v(x0,y0,z1)]},
+    {n:[1,0,0], w:[v(x1,y0,z0),v(x1,y1,z0),v(x1,y1,z1),v(x1,y0,z1)]},
+    {n:[-1,0,0],w:[v(x0,y0,z0),v(x0,y1,z0),v(x0,y1,z1),v(x0,y0,z1)]},
+    {n:[0,0,1], w:[v(x0,y0,z1),v(x1,y0,z1),v(x1,y1,z1),v(x0,y1,z1)]},
+    {n:[0,0,-1],w:[v(x0,y0,z0),v(x1,y0,z0),v(x1,y1,z0),v(x0,y1,z0)]}
+  ];
+}
+const LIGHT = (() => { const l=[-0.45,1,0.55]; const m=Math.hypot(...l); return l.map(v=>v/m); })();
+
+function buildScene(){
+  const objs = [];
+  for (const k of ["t1","t2","t3","t4","t5","t6"]){
+    const n = NODES[k], h = HALF[n.i], y0 = yBottom(n.i);
+    objs.push({key:k, center:[0,y0+T/2,0], faces:boxFaces(-h,h,y0,y0+T,-h,h)});
+  }
+  for (const k of ["id","ot"]){
+    const n = NODES[k], ax = n.side*PILLAR_A, az = -n.side*PILLAR_A, top = stackTop()+36;
+    objs.push({key:k, pillar:true, ax, az, top, center:[ax,top/2,az], faces:boxFaces(ax-PILLAR_S,ax+PILLAR_S,0,top,az-PILLAR_S,az+PILLAR_S)});
+  }
+  return objs;
+}
+
+// ---------------------------------------------------------------- render
+let hitList = [];
+function activeSet(){
+  const f = FLOWS[flowKey];
+  return new Set([...f.steps.map(s=>s[0]), ...f.pillars]);
+}
+
+function drawFloor(){
+  const R = 300, step = 30;
+  ctx.lineWidth = 1;
+  for (let v=-R; v<=R; v+=step){
+    const fade = 1 - Math.abs(v)/R;
+    ctx.strokeStyle = `rgba(51,65,85,${0.15+0.35*fade})`;
+    let a = project(v,0,-R), b = project(v,0,R);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    a = project(-R,0,v); b = project(R,0,v);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+  }
+  // soft contact shadow
+  const c = project(0,0,0);
+  const r = 190*fitScale()*cam.zoom;
+  const g = ctx.createRadialGradient(c.x,c.y,0,c.x,c.y,r*1.3);
+  g.addColorStop(0,"rgba(0,0,0,.55)"); g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.save(); ctx.translate(c.x,c.y); ctx.scale(1, Math.max(0.25, Math.sin(cam.pitch))); ctx.translate(-c.x,-c.y);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x,c.y,r*1.3,0,Math.PI*2); ctx.fill(); ctx.restore();
+}
+
+function poly(p){ ctx.beginPath(); ctx.moveTo(p[0].x,p[0].y); for (let i=1;i<p.length;i++) ctx.lineTo(p[i].x,p[i].y); ctx.closePath(); }
+
+function render(time){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,W,H);
+  drawFloor();
+  const objs = buildScene();
+  const active = activeSet();
+    for (const o of objs){ o.depth = project(...o.center).d; }
+  objs.sort((a,b)=>a.depth-b.depth);
+  hitList = [];
+  const pulse = reduce.matches ? 0.5 : 0.5+0.5*Math.sin(time/500);
+  for (const o of objs){
+    const node = NODES[o.key];
+    const isSel = o.key===selected, isHov = o.key===hovered, isAct = active.has(o.key);
+    const dimK = isAct ? 1 : 0.35;
+    const faces = o.faces.map(f => {
+      const p = f.w.map(v=>project(...v));
+      const nc = rotN(f.n);
+      const cx = f.w.reduce((s,v)=>s+v[0],0)/4, cy2 = f.w.reduce((s,v)=>s+v[1],0)/4, cz = f.w.reduce((s,v)=>s+v[2],0)/4;
+      const cc = project(cx,cy2,cz);
+      // camera-space position of centre for facing test (approximate with orthographic view vector)
+      const facing = nc[2] > 0.001;
+      return {...f, p, facing, d:cc.d, lum:0.38+0.62*Math.max(0, f.n[0]*LIGHT[0]+f.n[1]*LIGHT[1]+f.n[2]*LIGHT[2])};
+    });
+    faces.sort((a,b)=>a.d-b.d);
+    for (const f of faces){
+      const a = (f.facing ? (f.top?0.62:0.48) : 0.10) * dimK * (o.pillar?0.75:1);
+      poly(f.p);
+      const g = ctx.createLinearGradient(f.p[0].x,f.p[0].y,f.p[2].x,f.p[2].y);
+      g.addColorStop(0, rgba(node.color, a, f.lum*1.15));
+      g.addColorStop(1, rgba(node.color, a*0.55, f.lum*0.85));
+      ctx.fillStyle = g; ctx.fill();
+      if (f.facing){
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = isSel ? "rgba(255,255,255,.95)" : rgba(node.color, (isHov?1:0.75)*dimK + 0.1);
+        ctx.lineWidth = isSel ? 1.8 : 1.1;
+        ctx.stroke();
+        hitList.push({key:o.key, p:f.p, d:f.d});
+      }
+    }
+    // specular rim on the top face's camera-facing edges
+    const top = faces.find(f=>f.top);
+    if (top && top.facing){
+      const p = top.p;
+      // choose the two edges with the largest screen y (front edges)
+      const edges = [[0,1],[1,2],[2,3],[3,0]].map(([i,j])=>({i,j,y:(p[i].y+p[j].y)/2})).sort((a,b)=>b.y-a.y).slice(0,2);
+      ctx.strokeStyle = `rgba(255,255,255,${(0.55+0.35*(isSel?pulse:0))*dimK})`;
+      ctx.lineWidth = 1.4;
+      for (const e of edges){ ctx.beginPath(); ctx.moveTo(p[e.i].x,p[e.i].y); ctx.lineTo(p[e.j].x,p[e.j].y); ctx.stroke(); }
+    }
+    if (o.pillar){
+      // energy rings at each tier height + rising pulse
+      for (let i=0;i<6;i++){
+        const y = yBottom(i)+T/2, r = 18;
+        const ring = [[o.ax-r,y,o.az-r],[o.ax+r,y,o.az-r],[o.ax+r,y,o.az+r],[o.ax-r,y,o.az+r]].map(v=>project(...v));
+        poly(ring);
+        const ph = reduce.matches ? 0.6 : 0.35+0.65*Math.max(0,Math.sin(time/450 - i*0.9));
+        ctx.strokeStyle = rgba(node.color, ph*dimK + 0.1); ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = rgba(node.color, 0.08*dimK); ctx.fill();
+      }
+      const a = project(o.ax,0,o.az), b = project(o.ax,o.top,o.az);
+      ctx.save(); ctx.setLineDash([3,9]); ctx.lineDashOffset = reduce.matches?0:time/40;
+      ctx.strokeStyle = rgba(node.color, 0.9*dimK); ctx.lineWidth = 2; ctx.shadowColor = node.color; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.restore();
+    }
+  }
+  drawFlow(time);
+  drawLabels(objs, active);
+}
+
+function anchor(key){
+  const n = NODES[key];
+  if (n.kind==="tier") return [0, yBottom(n.i)+T, 0];
+  return [n.side*PILLAR_A, stackTop()+36, -n.side*PILLAR_A];
+}
+
+function drawFlow(time){
+  const f = FLOWS[flowKey];
+  const pts3 = f.steps.map(s=>anchor(s[0]));
+  // dashed route through all anchors (offset slightly so returns are visible)
+  ctx.save();
+  ctx.setLineDash([4,8]); ctx.lineDashOffset = reduce.matches?0:-time/30;
+  ctx.strokeStyle = "rgba(224,242,254,.55)"; ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  pts3.forEach((p,i)=>{ const q = project(p[0]+ (i%2?8:-8), p[1], p[2]); i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y); });
+  ctx.stroke(); ctx.restore();
+  // node beacons
+  pts3.forEach((p,i)=>{ const q = project(...p); ctx.fillStyle = i===stepIdx ? "#fff" : "rgba(224,242,254,.55)"; ctx.beginPath(); ctx.arc(q.x,q.y,i===stepIdx?4:2.5,0,Math.PI*2); ctx.fill(); });
+  // travelling packet
+  const a = pts3[stepIdx], b = pts3[(stepIdx+1)%pts3.length];
+  const e = reduce.matches ? 0 : (stepT<0.5 ? 2*stepT*stepT : 1-Math.pow(-2*stepT+2,2)/2);
+  const pos = project(a[0]+(b[0]-a[0])*e, a[1]+(b[1]-a[1])*e, a[2]+(b[2]-a[2])*e);
+  const g = ctx.createRadialGradient(pos.x,pos.y,0,pos.x,pos.y,18);
+  g.addColorStop(0,"rgba(255,255,255,1)"); g.addColorStop(.25,"rgba(186,230,253,.85)"); g.addColorStop(1,"rgba(56,189,248,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pos.x,pos.y,18,0,Math.PI*2); ctx.fill();
+}
+
+function drawLabels(objs, active){
+  const items = [];
+  for (const o of objs){
+    const n = NODES[o.key];
+    let p;
+    if (o.pillar){ p = project(o.ax, o.top+14, o.az); }
+    else {
+      // rightmost projected corner at mid-height
+      const h = HALF[n.i], y = yBottom(n.i)+T/2;
+      p = [[h,y,h],[h,y,-h],[-h,y,h],[-h,y,-h]].map(v=>project(...v)).sort((a,b)=>b.x-a.x)[0];
+    }
+    items.push({key:o.key, n, ax:p.x, ay:p.y, pillar:o.pillar});
+  }
+  const fs = Math.max(11, Math.min(13, W/80));
+  ctx.font = `700 ${fs}px ${getComputedStyle(document.body).fontFamily}`;
+  // tiers: column to the right of the pyramid, collision-resolved
+  const tiers = items.filter(i=>!i.pillar).sort((a,b)=>a.ay-b.ay);
+  let minY = -Infinity;
+  for (const t of tiers){ t.ly = Math.max(t.ay, minY + fs + 10); minY = t.ly; }
+  for (const it of items){
+    const isAct = active.has(it.key), sel = it.key===selected;
+    const txt = it.n.short, tw = ctx.measureText(txt).width;
+    let lx, ly;
+    if (it.pillar){ lx = it.ax - tw/2 - 10; ly = it.ay - 6; }
+    else { lx = it.ax + 22; ly = it.ly; }
+    lx = Math.min(Math.max(6, lx), W - tw - 26);
+    ly = Math.min(Math.max(fs+34, ly), H - 8);
+    if (!it.pillar){
+      ctx.strokeStyle = rgba(it.n.color, isAct?0.7:0.25); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(it.ax+3, it.ay); ctx.lineTo(lx, ly); ctx.stroke();
+      ctx.fillStyle = it.n.color; ctx.beginPath(); ctx.arc(it.ax,it.ay,2.6,0,Math.PI*2); ctx.fill();
+    }
+    const bh = fs + 10;
+    ctx.fillStyle = sel ? "rgba(30,41,72,.95)" : "rgba(10,17,32,.85)";
+    ctx.strokeStyle = rgba(it.n.color, sel?1:(isAct?0.6:0.25));
+    ctx.lineWidth = sel?1.5:1;
+    roundRect(lx, ly - bh/2, tw + 20, bh, bh/2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isAct ? "#f1f5f9" : "#64748b";
+    ctx.textBaseline = "middle"; ctx.fillText(txt, lx + 10, ly + 0.5);
+    hitList.push({key:it.key, rect:[lx, ly-bh/2, tw+20, bh], d:1e9});
+  }
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+// ---------------------------------------------------------------- hit testing
+function inPoly(x,y,p){ let c=false; for (let i=0,j=p.length-1;i<p.length;j=i++){ if (((p[i].y>y)!==(p[j].y>y)) && (x < (p[j].x-p[i].x)*(y-p[i].y)/(p[j].y-p[i].y)+p[i].x)) c=!c; } return c; }
+function pick(x,y){
+  let best=null;
+  for (const h of hitList){
+    const hit = h.rect ? (x>=h.rect[0]&&x<=h.rect[0]+h.rect[2]&&y>=h.rect[1]&&y<=h.rect[1]+h.rect[3]) : inPoly(x,y,h.p);
+    if (hit && (!best || h.d>best.d)) best=h;
+  }
+  return best && best.key;
+}
+
+// ---------------------------------------------------------------- UI
+const tabsEl = document.getElementById("tabs"), stepsEl = document.getElementById("steps"), insp = document.getElementById("inspector"), legend = document.getElementById("legend");
+Object.entries(FLOWS).forEach(([k,f])=>{
+  const b = document.createElement("button");
+  b.className="tab"; b.type="button"; b.setAttribute("role","tab"); b.id="tab-"+k; b.textContent=f.label;
+  b.setAttribute("aria-selected", k===flowKey); b.setAttribute("aria-controls","steps");
+  b.addEventListener("click",()=>setFlow(k));
+  b.addEventListener("keydown",e=>{
+    const keys = Object.keys(FLOWS); const i = keys.indexOf(k);
+    if (e.key==="ArrowRight"||e.key==="ArrowLeft"){ e.preventDefault(); const n = keys[(i+(e.key==="ArrowRight"?1:keys.length-1))%keys.length]; setFlow(n); document.getElementById("tab-"+n).focus(); }
+  });
+  tabsEl.appendChild(b);
+});
+ORDER.forEach(k=>{
+  const b = document.createElement("button"); b.type="button";
+  b.innerHTML = `<span class="swatch" style="background:${NODES[k].color}"></span>${NODES[k].short}`;
+  b.addEventListener("click",()=>select(k));
+  legend.appendChild(b);
+});
+function setFlow(k){
+  flowKey = k; stepIdx = 0; stepT = 0;
+  for (const b of tabsEl.children){ const on = b.id==="tab-"+k; b.setAttribute("aria-selected", on); b.tabIndex = on?0:-1; }
+  document.getElementById("flowTitle").textContent = FLOWS[k].title;
+  stepsEl.innerHTML = "";
+  FLOWS[k].steps.forEach(([node,text],i)=>{
+    const li = document.createElement("li");
+    li.className="step"; li.tabIndex=0;
+    li.innerHTML = `<span class="n" style="background:${NODES[node].color}">${i+1}</span><span><small>${NODES[node].short}</small>${text}</span>`;
+    const go = ()=>{ stepIdx=i; stepT=0; select(node); updateSteps(); };
+    li.addEventListener("click",go);
+    li.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } });
+    stepsEl.appendChild(li);
+  });
+  updateSteps();
+}
+function updateSteps(){ [...stepsEl.children].forEach((li,i)=>li.classList.toggle("active", i===stepIdx)); }
+function select(k){
+  selected = k; const n = NODES[k];
+  insp.innerHTML = `<div class="tagline" style="color:${n.color}"><span class="swatch" style="background:${n.color}"></span>${n.tag}</div>
+    <h2>${n.title.replace(/&/g,"&amp;")}</h2><p>${n.desc}</p>
+    <ul>${n.points.map(p=>`<li>${p}</li>`).join("")}</ul>
+    <div class="files">${n.files.map(f=>`<code>${f}</code>`).join("")}</div>`;
+}
+
+const explodeEl = document.getElementById("explode"), spinEl = document.getElementById("spin");
+explodeEl.addEventListener("input",()=>{ explode = explodeEl.value/100; });
+spinEl.addEventListener("change",()=>{ autoSpin = spinEl.checked; });
+document.getElementById("reset").addEventListener("click",()=>{ Object.assign(cam, DEFAULT); explode = 0.3; explodeEl.value = 30; });
+
+// pointer orbit / pinch zoom
+const pointers = new Map(); let pinchDist = 0, moved = 0;
+canvas.addEventListener("pointerdown",e=>{ canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); moved=0; if(pointers.size===2){ const [a,b]=[...pointers.values()]; pinchDist=Math.hypot(a.x-b.x,a.y-b.y);} });
+canvas.addEventListener("pointermove",e=>{
+  const r = canvas.getBoundingClientRect();
+  if (!pointers.has(e.pointerId)){ hovered = pick(e.clientX-r.left, e.clientY-r.top); canvas.classList.toggle("hovering", !!hovered); return; }
+  const prev = pointers.get(e.pointerId); const dx = e.clientX-prev.x, dy = e.clientY-prev.y;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if (pointers.size===1){
+    moved += Math.abs(dx)+Math.abs(dy);
+    if (moved>3) canvas.classList.add("dragging");
+    cam.yaw -= dx*0.008; cam.pitch = Math.min(1.35, Math.max(0.12, cam.pitch + dy*0.006));
+  } else if (pointers.size===2){
+    const [a,b]=[...pointers.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y);
+    if (pinchDist) cam.zoom = Math.min(2.4, Math.max(0.55, cam.zoom*d/pinchDist)); pinchDist=d; moved=99;
+  }
+});
+const endPtr = e=>{
+  if (pointers.has(e.pointerId) && pointers.size===1 && moved<=3 && e.type==="pointerup"){
+    const r = canvas.getBoundingClientRect(); const k = pick(e.clientX-r.left, e.clientY-r.top); if (k) select(k);
+  }
+  pointers.delete(e.pointerId); if (pointers.size<2) pinchDist=0; canvas.classList.remove("dragging");
+};
+canvas.addEventListener("pointerup",endPtr); canvas.addEventListener("pointercancel",endPtr);
+canvas.addEventListener("pointerleave",()=>{ if(!pointers.size){ hovered=null; canvas.classList.remove("hovering"); } });
+canvas.addEventListener("wheel",e=>{ e.preventDefault(); cam.zoom = Math.min(2.4, Math.max(0.55, cam.zoom*Math.exp(-e.deltaY*0.0012))); },{passive:false});
+canvas.addEventListener("keydown",e=>{
+  const k=e.key; let used=true;
+  if (k==="ArrowLeft") cam.yaw+=0.08; else if (k==="ArrowRight") cam.yaw-=0.08;
+  else if (k==="ArrowUp") cam.pitch=Math.min(1.35,cam.pitch+0.06); else if (k==="ArrowDown") cam.pitch=Math.max(0.12,cam.pitch-0.06);
+  else if (k==="+"||k==="=") cam.zoom=Math.min(2.4,cam.zoom*1.1); else if (k==="-"||k==="_") cam.zoom=Math.max(0.55,cam.zoom/1.1);
+  else used=false;
+  if (used) e.preventDefault();
+});
+
+// sizing
+function resize(){
+  const r = canvas.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio||1, 2);
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+}
+new ResizeObserver(resize).observe(canvas);
+
+// loop
+const STEP_MS = 1700;
+function frame(now){
+  const dt = Math.min(64, now-last); last = now;
+  explodeShown += (explode-explodeShown)*Math.min(1, dt/120);
+  if (autoSpin && !pointers.size) cam.yaw += dt*0.00018;
+  if (!reduce.matches){
+    stepT += dt/STEP_MS;
+    if (stepT>=1){ stepT=0; stepIdx=(stepIdx+1)%FLOWS[flowKey].steps.length; updateSteps(); }
+  }
+  if (W>1) render(now);
+  requestAnimationFrame(frame);
+}
+setFlow(flowKey); select(selected); resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

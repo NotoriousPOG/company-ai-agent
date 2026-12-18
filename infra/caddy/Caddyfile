@@ -1,0 +1,19 @@
+:80 {
+	encode gzip
+
+	# FastAPI backend API & SSE streaming
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /health {
+		reverse_proxy backend:8000
+	}
+
+	# Next.js Chat + Admin UI
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
